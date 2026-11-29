@@ -222,8 +222,9 @@ attach **BigReplay-Setup.exe** and **BigReplay-win-x64.zip** to a new commit-tag
 GitHub release marked **latest**. The installer is built with the Windows runner's
 Inno Setup compiler. The download links above always select that latest release.
 
-The same workflow deploys the viewer to [big-replay.iame.li](https://big-replay.iame.li/)
-in a separate GitHub Pages job. It publishes the root viewer, map, synthetic
+The same workflow deploys the viewer to [big-replay.iame.li](https://big-replay.iame.li/).
+The `build-pages` job stages and uploads the site artifact; `pages` deploys it after
+the upload job finishes. The artifact includes the root viewer, map, synthetic
 `sample.replay.json.gz`, `CNAME`, and the logo/browser icon assets listed in the
 workflow; other recordings in the repository are not included. Repository Pages settings use
 **GitHub Actions** as the build source, with the `github-pages` environment allowing

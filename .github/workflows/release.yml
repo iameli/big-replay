@@ -98,16 +98,9 @@ jobs:
           gh release create $tag dist/BigReplay-Setup.exe dist/BigReplay-win-x64.zip $thunderstore --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title 'Big Replay' --notes $notes --latest
           if ($LASTEXITCODE -ne 0) { throw 'Release publication failed' }
 
-  pages:
+  build-pages:
     if: github.ref == 'refs/heads/next'
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Check out viewer commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -116,9 +109,6 @@ jobs:
 
       - name: Check viewer geometry and receptacles
         run: node --test scripts/*.test.cjs
-
-      - name: Configure GitHub Pages
-        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
 
       - name: Stage viewer site
         run: |
@@ -135,6 +125,22 @@ jobs:
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: _site
+
+  # Let the upload job finish before deploy-pages looks up the artifact.
+  # https://github.com/actions/deploy-pages/issues/451
+  pages:
+    needs: build-pages
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
 
       - name: Deploy viewer
         id: deployment
