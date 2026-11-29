@@ -4,7 +4,7 @@ namespace Replay.Format;
 public static class ReplayFile
 {
     public const int Version = 2;
-    public const string Extension = ".replay.jsonl";
+    public const string Extension = ".replay.jsonl.gz";
 }
 
 public sealed record ReplayHeader

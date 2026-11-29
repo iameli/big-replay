@@ -80,11 +80,11 @@ The portable ZIP does not register Windows startup automatically.
   Fix the problem and click **Resume recording**. Game startup/access failures retry
   automatically. Only one desktop instance runs per Windows login.
 
-Captures use `.replay.jsonl.partial` while recording and become `.replay.jsonl`
+Captures use `.replay.jsonl.gz.partial` while recording and become `.replay.jsonl.gz`
 on finalization. Each sample appends only changed items; stationary items remain
 present in playback. After a crash, open a **copy** of the stranded partial in
-the viewer. It can play every complete frame through the last newline, without a
-footer or repair pass. Sessions with no player samples normally leave no replay.
+the viewer. It decompresses the complete gzip prefix and plays every complete
+frame through the last newline. Sessions with no player samples normally leave no replay.
 
 **Split boundary:** the first zero-player sample after players have been recorded.
 There is no grace period: even a brief observed drop to zero splits the file. The
@@ -181,15 +181,14 @@ manifest must match the installed game build; see [the trust notes](docs/trust.m
 The CLI remains available:
 
 ```powershell
-dotnet run --project src/BigReplay.Recorder -- record manifest.json --out my-walk.replay.jsonl
+dotnet run --project src/BigReplay.Recorder -- record manifest.json --out my-walk.replay.jsonl.gz
 ```
 
 Ctrl+C, game process exit, or a recorded walk dropping to zero players finishes the
 CLI's single output file. Use the desktop app to keep watching and automatically
 record subsequent walks. Existing output files are never overwritten.
-Use `--out my-walk.replay.jsonl.gz` to request gzip during capture. Prefer plain
-JSON Lines for crash recovery: a damaged gzip stream may not decompress. Old
-`.replay.json.gz` recordings still open; no conversion is required.
+Captures are gzip-compressed JSON Lines; an `--out` path without `.gz` gets `.gz`
+appended. Old `.replay.json[.gz]` recordings still open; no conversion is required.
 
 ### Convert existing recordings without replacing them
 
@@ -263,7 +262,7 @@ opaque background only for the Apple touch icon and installer sidebar.
 ## Replay map
 
 Open the **[live Big Replay viewer](https://big-replay.iame.li/)** in a current
-Chromium browser and choose or drop a `.replay.jsonl` recording (gzip and legacy v1 files also work).
+Chromium browser and choose or drop a `.replay.jsonl.gz` recording (legacy v1 files also work).
 Chosen files are read locally in your browser and are only uploaded if you sign in
 and choose **Share** (see [Sharing replays](#sharing-replays)).
 [Try the bundled sample](https://big-replay.iame.li/?replay=sample.replay.json.gz).
@@ -282,7 +281,7 @@ For offline use, open the root `index.html` from a checkout. Keep
 `mosaic-video.js`, `replay-file.js`, `replay-players.js`, `live-client.js`, `map-view.js`, `gourd-receptacles.js`,
 `bigmap.jpeg`, and `satellite.jpeg` beside it. No build or package install is needed.
 Alternatively, serve the repository root with a static HTTP server and
-open `/?replay=run1.replay.json.gz`.
+open `/?replay=run1.replay.jsonl.gz`.
 
 Sharing needs the viewer served over HTTP. For local development run
 `python3 scripts/serve.py` and open `http://127.0.0.1:8080/`; like the published

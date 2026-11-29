@@ -30,13 +30,14 @@ public static class RecordingSession
             throw new ArgumentException("Rate and duration must be finite.");
         }
         // Never overwrite a previous run (finished or stranded .partial); pick the next free name.
-        string requestedPath = outPath;
-        bool gzip = outPath.EndsWith(".gz", StringComparison.OrdinalIgnoreCase);
-        string extension = gzip ? ReplayFile.Extension + ".gz" : ReplayFile.Extension;
-        if (!outPath.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
+        if (!outPath.EndsWith(".gz", StringComparison.OrdinalIgnoreCase))
         {
-            extension = Path.GetExtension(outPath);
+            outPath += ".gz";
         }
+        string requestedPath = outPath;
+        string extension = outPath.EndsWith(ReplayFile.Extension, StringComparison.OrdinalIgnoreCase)
+            ? ReplayFile.Extension
+            : Path.GetExtension(outPath);
         string partialPath = outPath + ".partial";
         int suffix = 1;
         while (File.Exists(outPath) || File.Exists(partialPath))
@@ -47,7 +48,7 @@ public static class RecordingSession
             suffix++;
         }
         using var file = new FileStream(partialPath, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
-        using var writer = new ReplayWriter(file, gzip);
+        using var writer = new ReplayWriter(file);
         long frames = 0;
         int failedSamples = 0;
         // Every event the file records also goes to the live stream, at the same moment, so a
@@ -266,7 +267,7 @@ public static class RecordingSession
                 live?.EndRun(endReason);
             }
         }
-        // Close the stream (and finish optional gzip) before renaming on Windows.
+        // Close the stream (finishing the gzip member) before renaming on Windows.
         writer.Dispose();
         if (!headerWritten)
         {

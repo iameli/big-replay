@@ -11,9 +11,11 @@ Usage:
     py scripts/merge-replays.py IN1 IN2 OUT
 """
 import gzip
+import io
 import json
 import math
 import sys
+import zlib
 
 
 from replay_sparse import COLLECTIONS, apply_patch, frame_delta
@@ -57,33 +59,52 @@ def load_lines(header, stream):
     return {"header": header, "frames": frames, "events": events}, repaired
 
 
-def load(path):
-    """Read either encoding by content, including plain stranded v2 .partial files."""
+def read_replay_bytes(path):
+    """Return (bytes, repaired) for plain or gzip data, salvaging a truncated gzip tail."""
     with open(path, "rb") as file:
-        compressed = file.peek(2)[:2] == b"\x1f\x8b"
-        with gzip.GzipFile(fileobj=file) if compressed else file as stream:
-            first = stream.readline()
-            try:
-                record = json.loads(first)
-            except ValueError:
-                record = None  # pretty-printed v1 document or old-writer crash artifact
-            if isinstance(record, dict) and record.keys() == {"header"}:
-                if record["header"].get("formatVersion") != 2 or not first.endswith(b"\n"):
-                    raise ValueError("invalid JSON Lines header")
-                return load_lines(record["header"], stream)
-            if record is not None and not first.endswith(b"\n"):
-                data, repaired = record, False  # compact v1: already parsed the entire file
-            else:
-                text = (first + stream.read()).decode("utf-8")
-                repaired = '},],"events"' in text  # old writer died between delimiter and frame
-                if repaired:
-                    text = text.replace('},],"events"', '}],"events"')
-                data = json.loads(text)
+        raw = file.read()
+    if raw[:2] != b"\x1f\x8b":
+        return raw, False
+    try:
+        return gzip.decompress(raw), False
+    except (EOFError, OSError, zlib.error):
+        inflater = zlib.decompressobj(31)
+        try:
+            data = inflater.decompress(raw)
+        except zlib.error as error:
+            raise ValueError(f"corrupt gzip replay: {error}") from error
+        if not data:
+            raise ValueError("empty gzip replay")
+        return data, True
+
+
+def load(path):
+    """Read either encoding by content, including stranded v2 .partial files."""
+    content, transport_repaired = read_replay_bytes(path)
+    with io.BytesIO(content) as stream:
+        first = stream.readline()
+        try:
+            record = json.loads(first)
+        except ValueError:
+            record = None  # pretty-printed v1 document or old-writer crash artifact
+        if isinstance(record, dict) and record.keys() == {"header"}:
+            if record["header"].get("formatVersion") != 2 or not first.endswith(b"\n"):
+                raise ValueError("invalid JSON Lines header")
+            data, repaired = load_lines(record["header"], stream)
+            return data, repaired or transport_repaired
+        if record is not None and not first.endswith(b"\n"):
+            data, repaired = record, False  # compact v1: already parsed the entire file
+        else:
+            text = (first + stream.read()).decode("utf-8")
+            repaired = '},],"events"' in text  # old writer died between delimiter and frame
+            if repaired:
+                text = text.replace('},],"events"', '}],"events"')
+            data = json.loads(text)
     if data["header"]["formatVersion"] != 1:
         raise ValueError("unsupported replay document version")
     data.setdefault("frames", [])
     data.setdefault("events", [])
-    return data, repaired
+    return data, repaired or transport_repaired
 
 
 def sparse_records(header, frames, events):

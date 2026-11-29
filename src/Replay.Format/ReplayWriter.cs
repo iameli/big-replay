@@ -6,7 +6,7 @@ using System.Text.Json;
 namespace Replay.Format;
 
 /// <summary>
-/// Writes one UTF-8 JSON line per published record, optionally wrapped in gzip. Owns the stream.
+/// Writes one UTF-8 JSON line per published record, gzip-wrapped by default. Owns the stream.
 /// </summary>
 public sealed class ReplayWriter : IDisposable
 {
@@ -27,9 +27,9 @@ public sealed class ReplayWriter : IDisposable
         g.Name, Bits(g.X), Bits(g.Y), Bits(g.Z), g.State, g.PinnedAtHome, g.HolderNetId));
     private readonly Patch<MonumentSnapshot, (int, bool)> _monuments = new(m => (m.HomeName, m.Filled));
 
-    public ReplayWriter(Stream output, bool gzip = false)
+    public ReplayWriter(Stream output, bool gzip = true)
     {
-        _output = gzip ? new GZipStream(output, CompressionLevel.Fastest) : output;
+        _output = gzip ? new GZipStream(output, CompressionLevel.Optimal) : output;
         _json = new Utf8JsonWriter(_buffer);
     }
 

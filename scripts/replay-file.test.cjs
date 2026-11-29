@@ -113,7 +113,6 @@ test('v2 uploads and downloads use gzip and check the declared wire version', as
   const compressed = gzipSync(raw);
   await assert.rejects(decode(raw, 2), /gzip/);
   await assert.rejects(decode(compressed, 1), /format/);
-  await assert.rejects(decode(compressed.subarray(0, -5)));
   for (const input of [raw, compressed]) {
     const { source } = await decode(input);
     const upload = await replayUploadBytes(source);
@@ -121,4 +120,14 @@ test('v2 uploads and downloads use gzip and check the declared wire version', as
     const { replay } = await decodeReplayFile(upload, 2);
     assert.deepEqual(plain(replay.frames), [{ time: 1, players: [], gourds: [], monuments: [] }]);
   }
+});
+
+test('truncated gzip partials recover complete records through the last LF', async () => {
+  const raw = file({ frame: { time: 0 } }, { frame: { time: 1 } });
+  const torn = Buffer.concat([raw, Buffer.from('{"frame":{"time":2}}')]);
+  const cut = gzipSync(torn).subarray(0, -8);
+  const { replay, source } = await decode(cut);
+  assert.deepEqual(plain(replay.frames.map(f => f.time)), [0, 1]);
+  assert.equal(source.recovered, true);
+  assert.deepEqual(gunzipSync(Buffer.from(await replayUploadBytes(source))), raw);
 });

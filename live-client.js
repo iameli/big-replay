@@ -3,7 +3,7 @@
 // Live replay streaming, viewer side.
 //
 // The recorder serves a WebSocket that speaks JSON Lines: one JSON object per line, in publish
-// order, using the same shapes as a .replay.json.gz (header, frame, event). A client that
+// order, using the v1 snapshot shapes (header, frame, event). A client that
 // connects mid-run receives the whole run so far — so it can replay from the start — and then
 // keeps receiving frames live on the same socket. `LiveReplayBuffer` is the session state a
 // viewer needs; `LiveReplayClient` owns the socket, reconnection and line framing.

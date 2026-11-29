@@ -16,7 +16,7 @@ var header = new ReplayHeader
 };
 var ev = new ReplayEvent { Time = .25, Type = "join", Detail = "\"\n" };
 var output = new CaptureStream();
-using var writer = new ReplayWriter(output);
+using var writer = new ReplayWriter(output, gzip: false);
 int cursor = 0, records = 0;
 JsonElement TakeRecord(string kind)
 {
@@ -102,7 +102,7 @@ Sample(); // Must still emit the player change relative to the last *successful*
 players.Clear(); gourds.Clear(); monuments.Clear(); Sample(); Sample();
 
 using var compressed = new MemoryStream();
-using (var zipWriter = new ReplayWriter(compressed, gzip: true))
+using (var zipWriter = new ReplayWriter(compressed))
 {
     zipWriter.WriteHeader(header);
     zipWriter.WriteEvent(ev);

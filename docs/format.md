@@ -2,9 +2,10 @@
 
 ## v2: sparse JSON Lines
 
-New captures are UTF-8 `.replay.jsonl`, one JSON object followed by LF per
-record. Write the header once, then append frames and events in observation
-order. No array to close, count to backpatch, or footer to lose. Example:
+New captures are gzip-compressed UTF-8 `.replay.jsonl.gz`, one JSON object
+followed by LF per record after decompression. Write the header once, then
+append frames and events in observation order. No array to close or count to
+backpatch. Decompressed example:
 
 ```jsonl
 {"header":{"formatVersion":2,"gameVersion":"1.6.0","unityVersion":"6000.3","recordedAt":"2026-11-26T10:00:00Z","sampleIntervalSec":0.1,"landmarks":[]}}
@@ -28,20 +29,22 @@ order. No array to close, count to backpatch, or footer to lose. Example:
   identifiers round-trip. Reordering is correct but costs a replacement for
   each changed slot; stable capture order is cheaper. No movement threshold,
   coordinate rounding or periodic resending of stationary objects.
-* LF commits a record. A stopped plain file is readable through its last LF;
-  discard an unterminated tail even if it looks like JSON. Never skip a corrupt
+* LF commits a record. A plain file is readable through its last LF; discard
+  an unterminated tail even if it looks like JSON. Never skip a corrupt
   **complete** line and apply later deltas to the wrong state. Flushing each
   record does not guarantee the OS has persisted it through power loss.
-* With gzip requested, the decompressed bytes are identical in format. Gzip
-  finalization matters; do not rely on opening a truncated gzip stream. For
-  raw append/recovery keep the capture plain and compress it for transport.
+* Gzip wraps those same bytes; the decompressed stream is identical in format.
+  Each record is flushed. A killed capture leaves a truncated gzip member that
+  whole-file decompressors reject: stream-decompress it, keep the complete
+  prefix through the last LF, and recompress on upload. The viewer and merge
+  tool both salvage partials this way.
 
-The viewer detects both formats by content after optional gzip decompression.
-`scripts/merge-replays.py IN1 IN2 OUT` accepts mixed versions; use
-`OUT.replay.jsonl[.gz]` for sparse output or `.json[.gz]` for legacy tools.
-To inspect a recording, `head -n 5 walk.replay.jsonl` needs no decoder. Seeking
-from an arbitrary byte requires earlier state; this is an append log, not an
-indexed archive.
+The viewer detects both formats by content after gzip decompression.
+`scripts/merge-replays.py IN1 IN2 OUT` accepts mixed versions and truncated v2
+partials; use `OUT.replay.jsonl.gz` for sparse output or `.json[.gz]` for legacy
+tools. To inspect a recording, `gzip -dc walk.replay.jsonl.gz | head -n 5`.
+Seeking from an arbitrary byte requires earlier state; this is an append log,
+not an indexed archive.
 
 ### Why JSON Lines rather than DRISL-CBOR?
 
@@ -62,8 +65,8 @@ These are synthetic sizes, not estimates for every walk.
 |---|---:|
 | Full v1 JSON, before compression | 2,912,072 |
 | Full v1 JSON, gzip fastest with per-frame flush (old capture) | 357,869 |
-| Sparse v2 JSON Lines, uncompressed (new capture) | 63,897 |
-| Sparse v2 JSON Lines, gzip level 1 after capture | 14,679 |
+| Sparse v2 JSON Lines, uncompressed (decompressed new capture) | 63,897 |
+| Sparse v2 JSON Lines, gzip level 1 | 14,679 |
 | Same sparse records as sorted-key CBOR with 64-bit floats and 4-byte record lengths | 50,190 |
 | Same length-framed CBOR, gzip level 1 after capture | 12,701 |
 

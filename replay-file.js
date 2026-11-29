@@ -73,14 +73,45 @@ function decodeReplayLines(bytes, header, start) {
   return { replay: { header, frames, events }, completeLength: start };
 }
 
+async function gunzipReplay(buf) {
+  const stream = new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"));
+  const reader = stream.getReader();
+  const chunks = [];
+  let total = 0, complete = true;
+  for (;;) {
+    let next;
+    try {
+      next = await reader.read();
+    } catch (error) {
+      // A capture killed mid-write has no gzip trailer. Keep everything the decoder
+      // produced through the last complete block, exactly like a torn plain line.
+      if (!total) throw error;
+      complete = false;
+      break;
+    }
+    if (next.done) break;
+    chunks.push(next.value);
+    total += next.value.length;
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return { bytes, complete };
+}
+
 // Sniff the payload, not its filename: chooser, dropped files, URLs and AT blobs
 // all use the same decoder. A shared record additionally declares gzip + version.
 async function decodeReplayFile(buf, expectedVersion = null) {
   let bytes = new Uint8Array(buf);
   const gzipped = bytes[0] === 0x1f && bytes[1] === 0x8b;
+  let transportComplete = true;
   if (gzipped) {
-    const stream = new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"));
-    bytes = new Uint8Array(await new Response(stream).arrayBuffer());
+    const inflated = await gunzipReplay(buf);
+    bytes = inflated.bytes;
+    transportComplete = inflated.complete;
   } else if (expectedVersion !== null) throw new Error("Expected a gzip replay blob");
 
   const firstEnd = bytes.indexOf(10);
@@ -102,9 +133,9 @@ async function decodeReplayFile(buf, expectedVersion = null) {
     version = 1;
   }
   if (expectedVersion !== null && version !== expectedVersion) throw new Error("Replay blob does not match the record format");
-  // A recovered recording must publish only committed records. A gzip file with
-  // a complete transport but a partial JSON line must be recompressed on upload.
-  const source = completeLength === bytes.length ? { buf, gzipped } :
+  // A recovered recording must publish only committed records, and a truncated
+  // gzip transport has to be replaced by a fresh member on upload.
+  const source = transportComplete && completeLength === bytes.length ? { buf, gzipped } :
     { buf: bytes.subarray(0, completeLength), gzipped: false, recovered: true };
   return { replay, source };
 }
