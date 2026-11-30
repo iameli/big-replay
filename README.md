@@ -386,7 +386,9 @@ P9  P10 P11 P12
 A mosaic with exactly twelve audio tracks, as the generated command writes, plays
 the selected player's track: click a tile, a map marker, or a camera thumbnail to
 switch. Tracks are matched to tiles by order (track 1 is P1), and nothing plays until
-a player is selected. **Play the selected player's audio** turns it off. Browsers
+a player is selected. When a layout change hides the player being heard, audio
+switches to the upper-left visible camera; a map-only layout keeps the current audio.
+**Play the selected player's audio** turns it off. Browsers
 that expose a file's tracks (Safari) switch them natively. Elsewhere the viewer
 reads the local MP4's track table and streams only the selected AAC track through
 Media Source Extensions into a hidden audio element that follows the mosaic, so
