@@ -503,11 +503,12 @@ top-level path stays available for the app. Loading a shared replay needs no sig
 the viewer resolves the account's PDS and fetches the record and blob.
 
 On your own shared replay, **Edit nicknames** saves to the published record, so
-everyone sees them; the recorded Steam names are kept alongside. Display precedence
-is always **published nickname → local nickname → recorded name → `Player #<netId>`**,
-regardless of sign-in state or who owns the replay. Local nicknames only fill players
-without a published nickname. On someone else's replay, published nickname fields
-are read-only; other players' local nicknames remain editable in this browser.
+everyone sees them; the recorded Steam names are kept alongside. A shared replay
+always displays **published nickname → recorded name → `Player #<netId>`** for
+everyone; local nicknames never apply to it. Only the owner, signed in, can edit
+them: for anyone else Edit nicknames and Autofill are disabled and the settings say
+who can change them. Publishing a replay copies the nicknames set on it locally into
+the record.
 **Delete shared replay** removes the record (the PDS then drops the blob); the
 replay stays open locally and can be shared again.
 
@@ -640,22 +641,21 @@ ever present together stay separate.
 
 Click **Edit nicknames** to reveal the nickname fields, Reset buttons, and editing
 help. Enter a **Nickname**, then press **Enter** or leave the field to save it.
-Edits save locally except on your own shared replay, where they update its record.
+Edits save locally on unshared replays and to the record on your own shared replay;
+shared replays you don't own can't be edited.
 **Done** saves the current field and hides the editors again; colors remain
 available in the compact list. The editors start hidden each time the viewer opens.
 Nicknames appear on the map, in join/leave events, and in alignment source choices.
 Use **Reset**, or save an empty field, to remove the nickname being edited and use
-the next available name. Removing your published nickname can reveal an existing
-local nickname. Existing calibration-reference captions remain historical
+the recorded name. Existing calibration-reference captions remain historical
 descriptions captured when those references were placed.
 
 **Autofill** (next to Edit nicknames) opens the editors and fills every player that
-has no nickname yet from the 10 most recent other shared replays: the replay owner's
-when viewing a shared replay, otherwise your own (sign-in required). A player matches
-when a run gave the same exact recorded username a published nickname; the newest
-run wins. Existing nicknames are never overwritten, and names repeated within the
-current replay are skipped. Filled nicknames save like manual edits: to the record on
-your own shared replay, locally otherwise.
+has no nickname yet from your 10 most recent other shared replays (sign-in
+required). A player matches when a run gave the same exact recorded username a
+published nickname; the newest run wins. Existing nicknames are never overwritten,
+and names repeated within the current replay are skipped. Filled nicknames save like
+manual edits: to the record on your own shared replay, locally otherwise.
 
 Nicknames are matched by the **exact recorded username** when it is unique in the
 replay, so they follow that name across recordings even if its network ID changes.
@@ -666,8 +666,8 @@ start timestamp and network ID. Older files without that timestamp use a file
 hash, so their nicknames persist for the same file without leaking to unrelated
 unnamed players.
 
-Local nicknames stay in this browser and are not automatically uploaded or written
-into replay files. Published nicknames live in the shared record instead. If browser
+Local nicknames stay in this browser and are not written into replay files; they
+are copied into the record only when you publish. If browser
 storage is unavailable, local changes work for the current session and the settings
 show a warning.
 

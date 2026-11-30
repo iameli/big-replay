@@ -132,7 +132,7 @@
   .player-nickname .btn { flex: none; }
   .player-nickname, #nickname-help, #nickname-status { display: none; }
   .editing-nicknames .player-nickname { display: flex; }
-  .editing-nicknames #nickname-help, .editing-nicknames #nickname-status, #nickname-status.storage-error { display: block; }
+  .editing-nicknames #nickname-help, .editing-nicknames #nickname-status, .nicknames-locked #nickname-status, #nickname-status.storage-error { display: block; }
   .nickname-actions { display: flex; gap: 6px; }
   button:disabled { opacity: .45; cursor: default; }
   #layout-section p { margin: 6px 0; color: #aab8cc; font-size: 11px; }
@@ -376,10 +376,10 @@
       <button class="btn" id="edit-nicknames" type="button" aria-expanded="false" aria-controls="player-colors nickname-help nickname-status" disabled>Edit nicknames</button>
       <button class="btn" id="autofill-nicknames" type="button" disabled>Autofill</button>
     </div>
-    <p id="nickname-help">Nicknames save when you press Enter or leave the field. Published nicknames take priority. Reset removes the nickname saved here.</p>
+    <p id="nickname-help">Nicknames save when you press Enter or leave the field. Reset removes a nickname.</p>
     <div id="player-colors"></div>
     <p id="color-status" role="status">Load a replay to assign colors.</p>
-    <p id="nickname-status" role="status">Local nicknames apply only when no published nickname exists.</p>
+    <p id="nickname-status" role="status">Load a replay to edit nicknames.</p>
     </div>
   </details>
   <details class="sidebar-section" id="tower-section" open>
@@ -468,7 +468,7 @@
     <label>Streamplace video <span>(optional)</span><input id="share-video" type="text" maxlength="2048" placeholder="at://did:plc:…/place.stream.video/…" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
     <label>Mosaic start <span>(replay seconds)</span><input id="share-video-start" type="number" min="0" step="0.001" value="0.000"></label>
     <p id="share-summary"></p>
-    <p>Publishing uploads the whole replay file to your account. Anyone with the link can watch it, including every player's recorded Steam name. After publishing, you can set nicknames under <b>Player names &amp; colors</b>.</p>
+    <p>Publishing uploads the whole replay file to your account. Anyone with the link can watch it, including every player's recorded Steam name and the nicknames you set here. After publishing, only you can change its nicknames, under <b>Player names &amp; colors</b>.</p>
     <p id="share-form-status" role="status"></p>
     <div class="dialog-actions">
       <button class="btn" id="share-cancel" type="button">Cancel</button>
@@ -624,9 +624,6 @@ alignmentPanel.addEventListener("toggle", () => {
 });
 function setEditingNicknames(editing) {
   document.getElementById("player-settings").classList.toggle("editing-nicknames", editing);
-  const button = document.getElementById("edit-nicknames");
-  button.textContent = editing ? "Done" : "Edit nicknames";
-  button.setAttribute("aria-expanded", String(editing));
   renderPlayerSettings();
 }
 document.getElementById("edit-nicknames").addEventListener("click", () => {
@@ -649,13 +646,18 @@ function towerLabel(name) {
   return name === "Storage" ? "Storage" : `${name} Tower`;
 }
 
-// Editing your own shared replay saves to its published record.
-function nicknamesSaveToRecord() {
+function ownsSharedReplay() {
   return !!shared && account.did === shared.did;
 }
 
+// A shared replay's nicknames are its record's, editable only by the owner; local
+// nicknames apply only to replays that are not shared.
+function canEditNicknames() {
+  return !shared || ownsSharedReplay();
+}
+
 function playerNickname(netId) {
-  return shared?.nicknames.get(netId) || savedPlayerNicknames.get(playerNicknameKeys.get(netId));
+  return shared ? shared.nicknames.get(netId) : savedPlayerNicknames.get(playerNicknameKeys.get(netId));
 }
 
 function playerLabel(netId) {
@@ -667,18 +669,18 @@ function orderedPlayerIds() {
 }
 
 function nicknameStatusText() {
-  if (nicknamesSaveToRecord()) return "Nicknames save to your shared replay for everyone. Local nicknames fill players without a published nickname.";
-  if (shared) return "Published nicknames take priority; local nicknames fill only players without one.";
-  return "Unique recorded names share nicknames across replays; duplicate or unnamed players stay recording-specific.";
+  if (ownsSharedReplay()) return "Nicknames save to your shared replay; everyone with the link sees them.";
+  if (shared) return `Nicknames come from the shared replay. Only ${actorLabel(shared.did, shared.handle)} can change them.`;
+  return "Nicknames save in this browser and are published if you share this replay. Unique recorded names share nicknames across replays.";
 }
 
 const AUTOFILL_RUNS = 10;
 let autofilling = false;
 
-// Autofill searches the shared replay owner's recent runs, or your own when the
-// replay is local.
+// Autofill searches your recent runs: the shared replay's owner is you, and a local
+// replay needs you signed in.
 function autofillSource() {
-  if (shared) return { did: shared.did, pds: shared.pds };
+  if (shared) return ownsSharedReplay() ? { did: shared.did, pds: shared.pds } : null;
   return account.did ? { did: account.did, pds: account.pds } : null;
 }
 
@@ -717,17 +719,16 @@ async function autofillNicknames() {
       }
     }
     if (replay !== current) return;
-    const toRecord = nicknamesSaveToRecord(), updates = new Map();
+    const updates = new Map();
     for (const [id, name] of playerNames) {
       const key = playerNicknameKeys.get(id);
-      if (!found.has(name) || key !== JSON.stringify(["name", name]) || shared?.nicknames.get(id)) continue;
-      if (!toRecord && savedPlayerNicknames.has(key)) continue;
+      if (!found.has(name) || key !== JSON.stringify(["name", name]) || playerNickname(id)) continue;
       updates.set(id, found.get(name));
     }
     const searched = `the last ${runs.length} shared replay${runs.length === 1 ? "" : "s"}`;
     if (!updates.size) {
       status.textContent = `No new nicknames found in ${searched}.`;
-    } else if (toRecord) {
+    } else if (shared) {
       saveRecordNicknames(updates, `Filled ${updates.size} nickname${updates.size === 1 ? "" : "s"} from ${searched}.`);
     } else {
       for (const [id, nickname] of updates) savedPlayerNicknames.set(playerNicknameKeys.get(id), nickname);
@@ -978,14 +979,21 @@ function preparePlayers() {
 }
 
 function renderPlayerSettings() {
-  const container = document.getElementById("player-colors");
-  const editing = document.getElementById("player-settings").classList.contains("editing-nicknames");
-  document.getElementById("edit-nicknames").disabled = !playerNames.size;
+  const container = document.getElementById("player-colors"), settings = document.getElementById("player-settings");
+  const editable = canEditNicknames();
+  if (!editable) settings.classList.remove("editing-nicknames");
+  settings.classList.toggle("nicknames-locked", !editable);
+  const editing = settings.classList.contains("editing-nicknames");
+  const editButton = document.getElementById("edit-nicknames");
+  editButton.disabled = !playerNames.size || !editable;
+  editButton.textContent = editing ? "Done" : "Edit nicknames";
+  editButton.setAttribute("aria-expanded", String(editing));
+  editButton.title = editable ? "" : `Only ${actorLabel(shared.did, shared.handle)} can edit this shared replay's nicknames.`;
   const autofill = document.getElementById("autofill-nicknames");
   autofill.disabled = autofilling || !playerNames.size || !autofillSource();
   autofill.title = autofillSource()
     ? `Fill missing nicknames from players with the same recorded name in the last ${AUTOFILL_RUNS} shared replays.`
-    : "Sign in to autofill nicknames from your shared replays.";
+    : editable ? "Sign in to autofill nicknames from your shared replays." : editButton.title;
   container.replaceChildren();
   for (const id of orderedPlayerIds()) {
     const index = playerColorAssignments.get(id);
@@ -1031,13 +1039,8 @@ function renderPlayerSettings() {
     nickname.type = "text";
     nickname.autocomplete = "off";
     nickname.spellcheck = false;
-    const toRecord = nicknamesSaveToRecord();
-    const serverNickname = shared?.nicknames.get(id);
-    const serverOnly = !toRecord && !!serverNickname;
     nickname.placeholder = "Nickname";
-    nickname.value = (toRecord || serverOnly ? serverNickname : savedPlayerNicknames.get(playerNicknameKeys.get(id))) || "";
-    nickname.readOnly = serverOnly;
-    if (serverOnly) nickname.title = "Published nickname. Local nicknames apply only when no published nickname exists.";
+    nickname.value = playerNickname(id) || "";
     nickname.setAttribute("aria-label", `Nickname for ${recordedName} (#${id})`);
     nickname.dataset.playerId = id;
     const reset = document.createElement("button");
@@ -1045,12 +1048,12 @@ function renderPlayerSettings() {
     reset.className = "btn";
     reset.textContent = "Reset";
     reset.setAttribute("aria-label", `Reset nickname for ${recordedName} (#${id})`);
-    reset.disabled = serverOnly || !nickname.value;
+    reset.disabled = !nickname.value;
     const commitNickname = () => {
-      if (serverOnly) return;
+      if (!canEditNicknames()) return;
       const value = nickname.value.trim(), key = playerNicknameKeys.get(id);
       nickname.value = value;
-      if (nicknamesSaveToRecord()) {
+      if (shared) {
         reset.disabled = !value;
         if ((shared.nicknames.get(id) || "") === value) return;
         saveRecordNicknames(new Map([[id, value]]),
@@ -1558,7 +1561,7 @@ function renderSharing() {
     document.getElementById("share-link").value = link;
     const text = `${shared.record.title || "Big Walk replay"} ${link}`;
     document.getElementById("share-bsky").href = `https://bsky.app/intent/compose?text=${encodeURIComponent(text)}`;
-    document.getElementById("delete-replay").hidden = !nicknamesSaveToRecord();
+    document.getElementById("delete-replay").hidden = !ownsSharedReplay();
   }
 }
 
@@ -1657,7 +1660,8 @@ async function publishReplay(event) {
     setStatus(shareFormStatus, `Uploading ${megabytes(bytes.byteLength)}…`);
     const blob = await account.uploadBlob(bytes, "application/gzip");
     setStatus(shareFormStatus, "Publishing…");
-    const players = [...playerNames].sort((a, b) => a[0] - b[0]).map(([netId, name]) => ({ netId, name }));
+    const players = [...playerNames].sort((a, b) => a[0] - b[0])
+      .map(([netId, name]) => ({ netId, name, nickname: playerNickname(netId) }));
     const record = buildReplayRecord({
       blob,
       title: document.getElementById("share-title-input").value.trim(),
