@@ -152,6 +152,7 @@
   #video-section h3 { margin: 14px 0 4px; font-size: 12px; color: #c9d6e8; }
   #video-picker, #source-video-picker { display: inline-block; margin: 2px 0 4px; }
   #mosaic-start-label { display: block; margin: 6px 0; color: #aab8cc; font-size: 11px; }
+  #mosaic-audio-label:not([hidden]) { display: block; margin: 6px 0; color: #aab8cc; font-size: 11px; }
   #mosaic-start { width: 82px; margin: 0 3px; background: #232b3a; color: #dfe5ee; border: 1px solid #526675; border-radius: 4px; padding: 5px; }
   #video-grid { display: grid; position: relative; min-width: 0; min-height: 0; gap: 8px; }
   .video-tile { position: relative; min-width: 0; min-height: 0; padding: 0; overflow: hidden; border: 2px solid #313c52; border-radius: 4px; background: #090b0f; color: #fff; cursor: pointer; }
@@ -343,9 +344,10 @@
   <details class="sidebar-section" id="video-section">
     <summary>Player video</summary>
     <div class="section-body">
-      <p>Load a finished local 4×3 composite for the selectable player views. Tiles map left-to-right, top-to-bottom by the numeric P-prefix in each player's name: P1 through P12.</p>
+      <p>Load a finished local 4×3 composite for the selectable player views. Tiles map left-to-right, top-to-bottom by the numeric P-prefix in each player's name: P1 through P12. A mosaic with twelve audio tracks in that order, as the generated command writes, plays the selected player's audio.</p>
       <label class="btn" id="video-picker">Choose mosaic video<input id="video-file" type="file" accept="video/*,.mkv" hidden></label>
       <label id="mosaic-start-label">Mosaic starts at replay <input id="mosaic-start" type="number" min="0" step="0.001" value="0.000"> seconds</label>
+      <label id="mosaic-audio-label" hidden><input id="mosaic-audio" type="checkbox" checked> Play the selected player's audio</label>
       <video id="mosaic-video" muted playsinline preload="metadata" hidden></video>
       <p id="video-status" role="status">No mosaic loaded. Video stays on this device.</p>
       <h3>Sync individual recordings</h3>
@@ -484,6 +486,7 @@
 <script src="atproto-record.js"></script>
 <script src="source-video-sync.js"></script>
 <script src="playback-layout.js"></script>
+<script src="mosaic-audio.js"></script>
 <script src="mosaic-video.js"></script>
 <script src="map-view.js"></script>
 <script src="gourd-receptacles.js"></script>
@@ -587,6 +590,7 @@ const mosaicVideo = new MosaicVideo(
   document.getElementById("video-grid"),
   document.getElementById("video-status"),
   selectVideoPlayer,
+  document.getElementById("mosaic-audio"),
 );
 mosaicVideo.onFrame = drawMapCameraFrames;
 const playbackLayoutRenderer = new PlaybackLayoutRenderer(

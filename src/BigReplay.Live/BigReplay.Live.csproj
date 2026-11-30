@@ -17,6 +17,7 @@
     <EmbeddedResource Include="..\..\replay-players.js" LogicalName="viewer/replay-players.js" />
     <EmbeddedResource Include="..\..\source-video-sync.js" LogicalName="viewer/source-video-sync.js" />
     <EmbeddedResource Include="..\..\playback-layout.js" LogicalName="viewer/playback-layout.js" />
+    <EmbeddedResource Include="..\..\mosaic-audio.js" LogicalName="viewer/mosaic-audio.js" />
     <EmbeddedResource Include="..\..\mosaic-video.js" LogicalName="viewer/mosaic-video.js" />
     <EmbeddedResource Include="..\..\live-client.js" LogicalName="viewer/live-client.js" />
     <EmbeddedResource Include="..\..\map-view.js" LogicalName="viewer/map-view.js" />

@@ -278,7 +278,7 @@ remain unchanged.
 
 For offline use, open the root `index.html` from a checkout. Keep
 `atproto-record.js`, `source-video-sync.js`, `playback-layout.js`,
-`mosaic-video.js`, `replay-file.js`, `replay-players.js`, `live-client.js`, `map-view.js`, `gourd-receptacles.js`,
+`mosaic-audio.js`, `mosaic-video.js`, `replay-file.js`, `replay-players.js`, `live-client.js`, `map-view.js`, `gourd-receptacles.js`,
 `bigmap.jpeg`, and `satellite.jpeg` beside it. No build or package install is needed.
 Alternatively, serve the repository root with a static HTTP server and
 open `/?replay=run1.replay.jsonl.gz`.
@@ -366,7 +366,9 @@ Maximizing a player is temporary and does not change the saved multi-view layout
 
 For normal playback, a shared replay's optional `video` AT-URI loads its
 `place.stream.video` record as the default mosaic through Streamplace's HLS
-playback endpoint. Chromium playback loads the pinned hls.js module from jsDelivr.
+playback endpoint. Browsers other than Safari load the pinned hls.js module from
+jsDelivr, even where they could play HLS natively, because only hls.js lets them
+switch audio renditions; native HLS remains the fallback.
 Choosing a finished local 4×3 composite under **Player video** replaces that
 default for the current page. Local files are read directly through object URLs;
 they are not uploaded or copied into browser storage. Source dimensions must
@@ -380,6 +382,18 @@ P1  P2  P3  P4
 P5  P6  P7  P8
 P9  P10 P11 P12
 ```
+
+A mosaic with exactly twelve audio tracks, as the generated command writes, plays
+the selected player's track: click a tile, a map marker, or a camera thumbnail to
+switch. Tracks are matched to tiles by order (track 1 is P1), and nothing plays until
+a player is selected. **Play the selected player's audio** turns it off. Browsers
+that expose a file's tracks (Safari) switch them natively. Elsewhere the viewer
+reads the local MP4's track table and streams only the selected AAC track through
+Media Source Extensions into a hidden audio element that follows the mosaic, so
+other tracks are never decoded; this path needs an MP4/MOV file. HLS mosaics switch
+through hls.js alternate audio renditions instead, so a Streamplace video that keeps
+all twelve source tracks as renditions works the same way. Streamplace currently
+keeps one audio track, so shared mosaics stay muted.
 
 To synchronize and build a composite:
 
