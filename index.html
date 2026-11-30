@@ -292,6 +292,7 @@
         </div>
         <div class="share-row">
           <a id="share-bsky" target="_blank" rel="noopener noreferrer">Post on Bluesky</a>
+          <button class="btn" id="edit-replay" type="button" hidden>Edit details…</button>
           <button class="btn" id="delete-replay" type="button" hidden>Delete shared replay</button>
         </div>
       </div>
@@ -468,7 +469,7 @@
     <label>Streamplace video <span>(optional)</span><input id="share-video" type="text" maxlength="2048" placeholder="at://did:plc:…/place.stream.video/…" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
     <label>Mosaic start <span>(replay seconds)</span><input id="share-video-start" type="number" min="0" step="0.001" value="0.000"></label>
     <p id="share-summary"></p>
-    <p>Publishing uploads the whole replay file to your account. Anyone with the link can watch it, including every player's recorded Steam name and the nicknames you set here. After publishing, only you can change its nicknames, under <b>Player names &amp; colors</b>.</p>
+    <p id="share-notice">Publishing uploads the whole replay file to your account. Anyone with the link can watch it, including every player's recorded Steam name and the nicknames you set here. After publishing, only you can change its nicknames, under <b>Player names &amp; colors</b>.</p>
     <p id="share-form-status" role="status"></p>
     <div class="dialog-actions">
       <button class="btn" id="share-cancel" type="button">Cancel</button>
@@ -1523,6 +1524,15 @@ function setShared(value) {
       if (nickname && !shared.nicknames.has(netId)) shared.nicknames.set(netId, nickname);
     }
   }
+  renderSharedDetails();
+  const videoUri = shared && streamplaceVideoUri(shared.record.video);
+  if (videoUri) {
+    setMosaicStartTime(Number.isInteger(shared.record.videoStartMs) ? shared.record.videoStartMs / 1000 : 0, false);
+    mosaicVideo.loadStreamplace(videoUri);
+  }
+}
+
+function renderSharedDetails() {
   const info = document.getElementById("replay-info");
   info.hidden = !shared;
   document.title = shared ? `${shared.record.title || "Shared replay"} · Big Replay` : "Big Replay";
@@ -1537,11 +1547,6 @@ function setShared(value) {
   const description = document.getElementById("replay-description");
   description.textContent = shared.record.description || "";
   description.hidden = !shared.record.description;
-  const videoUri = streamplaceVideoUri(shared.record.video);
-  if (videoUri) {
-    setMosaicStartTime(Number.isInteger(shared.record.videoStartMs) ? shared.record.videoStartMs / 1000 : 0, false);
-    mosaicVideo.loadStreamplace(videoUri);
-  }
 }
 
 function renderSharing() {
@@ -1561,6 +1566,7 @@ function renderSharing() {
     document.getElementById("share-link").value = link;
     const text = `${shared.record.title || "Big Walk replay"} ${link}`;
     document.getElementById("share-bsky").href = `https://bsky.app/intent/compose?text=${encodeURIComponent(text)}`;
+    document.getElementById("edit-replay").hidden = !ownsSharedReplay();
     document.getElementById("delete-replay").hidden = !ownsSharedReplay();
   }
 }
@@ -1626,27 +1632,39 @@ function replayDurationMs() {
   return (frames[frames.length - 1].time - frames[0].time) * 1000;
 }
 
-function openShareDialog() {
-  const players = [...playerNames].filter(([, name]) => name).map(([, name]) => name);
-  const count = playerNames.size;
-  document.getElementById("share-title-input").value =
-    `Big Walk · ${count} player${count === 1 ? "" : "s"} · ${fmt(replayDurationMs() / 1000)}`;
-  document.getElementById("share-description").value = "";
-  document.getElementById("share-video").value = "";
+let shareDialogEditing = false;
+
+// One dialog publishes a replay or edits the details of your shared replay.
+function openShareDialog(editing) {
+  shareDialogEditing = editing;
+  const record = editing ? shared.record : null, count = playerNames.size;
+  document.getElementById("share-title").textContent = editing ? "Edit shared replay" : "Share replay";
+  document.getElementById("share-publish").textContent = editing ? "Save" : "Publish";
+  document.getElementById("share-summary").hidden = editing;
+  document.getElementById("share-notice").hidden = editing;
+  document.getElementById("share-title-input").value = editing ? record.title || ""
+    : `Big Walk · ${count} player${count === 1 ? "" : "s"} · ${fmt(replayDurationMs() / 1000)}`;
+  document.getElementById("share-description").value = record?.description || "";
+  document.getElementById("share-video").value = record?.video || "";
   document.getElementById("share-video-start").value = mosaicVideo.timelineStart.toFixed(3);
-  const size = replaySource.gzipped ? megabytes(replaySource.buf.byteLength) : "compressed on upload";
-  document.getElementById("share-summary").textContent =
-    `File: ${size}. Recorded names: ${players.length ? players.join(", ") : "none"}.`;
-  const large = replaySource.gzipped && replaySource.buf.byteLength > MAX_TYPICAL_BLOB_BYTES;
-  setStatus(shareFormStatus, large ? "This file is larger than 50 MB, which many servers reject." : "", large);
+  if (editing) {
+    setStatus(shareFormStatus, "Saves to the published record for everyone; the replay file and nicknames stay as they are.");
+  } else {
+    const players = [...playerNames].filter(([, name]) => name).map(([, name]) => name);
+    const size = replaySource.gzipped ? megabytes(replaySource.buf.byteLength) : "compressed on upload";
+    document.getElementById("share-summary").textContent =
+      `File: ${size}. Recorded names: ${players.length ? players.join(", ") : "none"}.`;
+    const large = replaySource.gzipped && replaySource.buf.byteLength > MAX_TYPICAL_BLOB_BYTES;
+    setStatus(shareFormStatus, large ? "This file is larger than 50 MB, which many servers reject." : "", large);
+  }
   document.getElementById("share-publish").disabled = false;
   shareDialog.showModal();
 }
 
-async function publishReplay(event) {
+async function submitShareForm(event) {
   event.preventDefault();
-  const publish = document.getElementById("share-publish");
-  publish.disabled = true;
+  const button = document.getElementById("share-publish"), editing = shareDialogEditing;
+  button.disabled = true;
   try {
     const video = document.getElementById("share-video").value.trim();
     if (video && !streamplaceVideoUri(video)) {
@@ -1656,37 +1674,86 @@ async function publishReplay(event) {
     if (video && (!Number.isFinite(videoStartSeconds) || videoStartSeconds < 0)) {
       throw new Error("Mosaic start must be a non-negative replay time in seconds.");
     }
-    const bytes = await replayUploadBytes(replaySource);
-    setStatus(shareFormStatus, `Uploading ${megabytes(bytes.byteLength)}…`);
-    const blob = await account.uploadBlob(bytes, "application/gzip");
-    setStatus(shareFormStatus, "Publishing…");
-    const players = [...playerNames].sort((a, b) => a[0] - b[0])
-      .map(([netId, name]) => ({ netId, name, nickname: playerNickname(netId) }));
-    const record = buildReplayRecord({
-      blob,
+    const details = {
       title: document.getElementById("share-title-input").value.trim(),
       description: document.getElementById("share-description").value.trim(),
-      video,
-      videoStartMs: video ? videoStartSeconds * 1000 : undefined,
-      header: replay.header,
-      players,
-      stats: replayStats(),
-      durationMs: replayDurationMs(),
-      createdAt: new Date().toISOString(),
-    });
-    const { uri, cid } = await account.createReplay(record);
-    const rkey = rkeyFromUri(uri);
-    setShared({ did: account.did, handle: account.handle, pds: account.pds, rkey, cid, record });
-    history.pushState(null, "", replayPath(account.did, rkey));
-    shareDialog.close();
-    renderSharing();
-    preparePlayers();
-    refreshPlayerLabels();
-    setStatus(shareStatus, "Published! Anyone with the link can watch this replay.");
+      video: video ? streamplaceVideoUri(video) : null,
+      videoStartMs: video ? Math.round(videoStartSeconds * 1000) : undefined,
+    };
+    await (editing ? saveSharedDetails(details) : publishReplay(details));
   } catch (err) {
-    setStatus(shareFormStatus, `Could not publish: ${err.message}`, true);
-    publish.disabled = false;
+    setStatus(shareFormStatus, `Could not ${editing ? "save" : "publish"}: ${err.message}`, true);
+    button.disabled = false;
   }
+}
+
+async function publishReplay(details) {
+  const bytes = await replayUploadBytes(replaySource);
+  setStatus(shareFormStatus, `Uploading ${megabytes(bytes.byteLength)}…`);
+  const blob = await account.uploadBlob(bytes, "application/gzip");
+  setStatus(shareFormStatus, "Publishing…");
+  const players = [...playerNames].sort((a, b) => a[0] - b[0])
+    .map(([netId, name]) => ({ netId, name, nickname: playerNickname(netId) }));
+  const record = buildReplayRecord({
+    blob,
+    ...details,
+    header: replay.header,
+    players,
+    stats: replayStats(),
+    durationMs: replayDurationMs(),
+    createdAt: new Date().toISOString(),
+  });
+  const { uri, cid } = await account.createReplay(record);
+  const rkey = rkeyFromUri(uri);
+  setShared({ did: account.did, handle: account.handle, pds: account.pds, rkey, cid, record });
+  history.pushState(null, "", replayPath(account.did, rkey));
+  shareDialog.close();
+  renderSharing();
+  preparePlayers();
+  refreshPlayerLabels();
+  setStatus(shareStatus, "Published! Anyone with the link can watch this replay.");
+}
+
+// Rewrites only the record's details; the blob, players, and stats stay as published.
+// Queued behind nickname saves so each putRecord swaps against the latest CID.
+async function saveSharedDetails({ title, description, video, videoStartMs }) {
+  const target = shared;
+  setStatus(shareFormStatus, "Saving…");
+  let previousVideo = null;
+  const save = recordSave.then(async () => {
+    const next = { ...target.record };
+    for (const key of ["title", "description", "video", "videoStartMs"]) delete next[key];
+    if (title) next.title = title;
+    if (description) next.description = description;
+    if (video) Object.assign(next, { video, videoStartMs });
+    const { cid } = await account.putReplay(target.rkey, next, target.cid);
+    previousVideo = streamplaceVideoUri(target.record.video);
+    target.record = next;
+    target.cid = cid;
+  });
+  recordSave = save.catch(() => {});
+  await save;
+  shareDialog.close();
+  if (shared !== target) return;
+  renderSharedDetails();
+  renderSharing();
+  if (video) {
+    setMosaicStartTime(videoStartMs / 1000);
+    if (video !== previousVideo) {
+      // A local mosaic the viewer chose keeps playing; loadStreamplace leaves it alone.
+      mosaicVideo.loadStreamplace(video);
+      if (!previousVideo) {
+        playbackLayout.showMosaicDefault();
+        applyPlaybackLayout();
+      }
+    }
+  } else if (previousVideo && mosaicVideo.sourceKind === "streamplace") {
+    mosaicVideo.reset();
+    setMosaicStartTime(0);
+    playbackLayout.setSelection(["map"]);
+    applyPlaybackLayout();
+  }
+  setStatus(shareStatus, "Replay details saved for everyone.");
 }
 
 async function deleteSharedReplay() {
@@ -1779,9 +1846,10 @@ document.getElementById("sign-in-form").addEventListener("submit", async e => {
   }
 });
 document.getElementById("sign-out").addEventListener("click", () => account.signOut());
-document.getElementById("share-open").addEventListener("click", openShareDialog);
+document.getElementById("share-open").addEventListener("click", () => openShareDialog(false));
+document.getElementById("edit-replay").addEventListener("click", () => openShareDialog(true));
 document.getElementById("share-cancel").addEventListener("click", () => shareDialog.close());
-document.getElementById("share-form").addEventListener("submit", publishReplay);
+document.getElementById("share-form").addEventListener("submit", submitShareForm);
 document.getElementById("delete-replay").addEventListener("click", deleteSharedReplay);
 document.getElementById("copy-link").addEventListener("click", async () => {
   try {

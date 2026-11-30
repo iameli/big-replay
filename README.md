@@ -487,6 +487,12 @@ timeline, but can still choose a local replacement. Shared replays are public:
 anyone with the link can watch them, including every player's recorded Steam name.
 Many PDSes limit blobs to 50 MB.
 
+On your own shared replay, **Edit details…** reopens the same form to change the
+title, description, Streamplace video, and mosaic start in place. It saves to the
+published record for everyone; the link, replay file, and nicknames are unchanged.
+Mosaic start begins at the current timeline start, so you can line the mosaic up
+under **Video** first and then save it here. Clearing the video removes it.
+
 Links look like `https://big-replay.iame.li/<did>/<rkey>`. A handle also works in
 place of the DID. Static servers that cannot route those paths can put the same
 route after `#`, for example
