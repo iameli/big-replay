@@ -649,6 +649,14 @@ the next available name. Removing your published nickname can reveal an existing
 local nickname. Existing calibration-reference captions remain historical
 descriptions captured when those references were placed.
 
+**Autofill** (next to Edit nicknames) opens the editors and fills every player that
+has no nickname yet from the 10 most recent other shared replays: the replay owner's
+when viewing a shared replay, otherwise your own (sign-in required). A player matches
+when a run gave the same exact recorded username a published nickname; the newest
+run wins. Existing nicknames are never overwritten, and names repeated within the
+current replay are skipped. Filled nicknames save like manual edits: to the record on
+your own shared replay, locally otherwise.
+
 Nicknames are matched by the **exact recorded username** when it is unique in the
 replay, so they follow that name across recordings even if its network ID changes.
 Recordings do not contain persistent account IDs: a changed username needs a new

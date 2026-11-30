@@ -133,6 +133,7 @@
   .player-nickname, #nickname-help, #nickname-status { display: none; }
   .editing-nicknames .player-nickname { display: flex; }
   .editing-nicknames #nickname-help, .editing-nicknames #nickname-status, #nickname-status.storage-error { display: block; }
+  .nickname-actions { display: flex; gap: 6px; }
   button:disabled { opacity: .45; cursor: default; }
   #layout-section p { margin: 6px 0; color: #aab8cc; font-size: 11px; }
   #live-section p { margin: 6px 0; color: #aab8cc; font-size: 11px; overflow-wrap: anywhere; }
@@ -371,7 +372,10 @@
     <summary>Player names &amp; colors</summary>
     <div class="section-body">
     <p>Choosing an assigned color swaps the two players. Markers and trails change together.</p>
-    <button class="btn" id="edit-nicknames" type="button" aria-expanded="false" aria-controls="player-colors nickname-help nickname-status" disabled>Edit nicknames</button>
+    <div class="nickname-actions">
+      <button class="btn" id="edit-nicknames" type="button" aria-expanded="false" aria-controls="player-colors nickname-help nickname-status" disabled>Edit nicknames</button>
+      <button class="btn" id="autofill-nicknames" type="button" disabled>Autofill</button>
+    </div>
     <p id="nickname-help">Nicknames save when you press Enter or leave the field. Published nicknames take priority. Reset removes the nickname saved here.</p>
     <div id="player-colors"></div>
     <p id="color-status" role="status">Load a replay to assign colors.</p>
@@ -618,11 +622,19 @@ trailSelect.value = trailMode;
 alignmentPanel.addEventListener("toggle", () => {
   if (alignmentPanel.open && replay) mapView.setSources(frames[frameIdx], replay.header.landmarks || []);
 });
-document.getElementById("edit-nicknames").addEventListener("click", e => {
-  const editing = document.getElementById("player-settings").classList.toggle("editing-nicknames");
-  e.currentTarget.textContent = editing ? "Done" : "Edit nicknames";
-  e.currentTarget.setAttribute("aria-expanded", String(editing));
+function setEditingNicknames(editing) {
+  document.getElementById("player-settings").classList.toggle("editing-nicknames", editing);
+  const button = document.getElementById("edit-nicknames");
+  button.textContent = editing ? "Done" : "Edit nicknames";
+  button.setAttribute("aria-expanded", String(editing));
   renderPlayerSettings();
+}
+document.getElementById("edit-nicknames").addEventListener("click", () => {
+  setEditingNicknames(!document.getElementById("player-settings").classList.contains("editing-nicknames"));
+});
+document.getElementById("autofill-nicknames").addEventListener("click", () => {
+  setEditingNicknames(true);
+  autofillNicknames();
 });
 
 function playerColor(netId) {
@@ -658,6 +670,79 @@ function nicknameStatusText() {
   if (nicknamesSaveToRecord()) return "Nicknames save to your shared replay for everyone. Local nicknames fill players without a published nickname.";
   if (shared) return "Published nicknames take priority; local nicknames fill only players without one.";
   return "Unique recorded names share nicknames across replays; duplicate or unnamed players stay recording-specific.";
+}
+
+const AUTOFILL_RUNS = 10;
+let autofilling = false;
+
+// Autofill searches the shared replay owner's recent runs, or your own when the
+// replay is local.
+function autofillSource() {
+  if (shared) return { did: shared.did, pds: shared.pds };
+  return account.did ? { did: account.did, pds: account.pds } : null;
+}
+
+function persistLocalNicknames() {
+  try {
+    localStorage.setItem(NICKNAME_STORAGE, JSON.stringify(Object.fromEntries(savedPlayerNicknames)));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// Gives players without a nickname the one the newest of the last AUTOFILL_RUNS shared
+// replays used for the same recorded name. Names repeated in this replay are ambiguous
+// and skipped, matching how local nicknames are keyed.
+async function autofillNicknames() {
+  const source = autofillSource(), status = document.getElementById("nickname-status");
+  if (!source || autofilling) return;
+  const current = replay, target = shared;
+  autofilling = true;
+  document.getElementById("autofill-nicknames").disabled = true;
+  status.classList.remove("storage-error");
+  status.textContent = "Searching recent shared replays…";
+  try {
+    const pds = source.pds || (await resolveActor(source.did)).pds;
+    const page = await listReplayRecords(pds, source.did, null, AUTOFILL_RUNS + 1);
+    const runs = (page.records || [])
+      .filter(({ uri }) => !(target && rkeyFromUri(uri) === target.rkey))
+      .slice(0, AUTOFILL_RUNS);
+    const found = new Map();
+    for (const { value } of runs) {
+      for (const player of value?.players || []) {
+        const name = typeof player?.name === "string" ? player.name.trim() : "";
+        const nickname = typeof player?.nickname === "string" ? player.nickname.trim() : "";
+        if (name && nickname && !found.has(name)) found.set(name, nickname);
+      }
+    }
+    if (replay !== current) return;
+    const toRecord = nicknamesSaveToRecord(), updates = new Map();
+    for (const [id, name] of playerNames) {
+      const key = playerNicknameKeys.get(id);
+      if (!found.has(name) || key !== JSON.stringify(["name", name]) || shared?.nicknames.get(id)) continue;
+      if (!toRecord && savedPlayerNicknames.has(key)) continue;
+      updates.set(id, found.get(name));
+    }
+    const searched = `the last ${runs.length} shared replay${runs.length === 1 ? "" : "s"}`;
+    if (!updates.size) {
+      status.textContent = `No new nicknames found in ${searched}.`;
+    } else if (toRecord) {
+      saveRecordNicknames(updates, `Filled ${updates.size} nickname${updates.size === 1 ? "" : "s"} from ${searched}.`);
+    } else {
+      for (const [id, nickname] of updates) savedPlayerNicknames.set(playerNicknameKeys.get(id), nickname);
+      const persisted = persistLocalNicknames();
+      status.classList.toggle("storage-error", !persisted);
+      status.textContent = `Filled ${updates.size} nickname${updates.size === 1 ? "" : "s"} from ${searched}`
+        + (persisted ? "." : "; storage unavailable, so they last only this session.");
+      refreshPlayerLabels();
+    }
+  } catch (err) {
+    if (replay === current) status.textContent = `Could not autofill nicknames: ${err.message}`;
+  } finally {
+    autofilling = false;
+    if (replay) renderPlayerSettings();
+  }
 }
 
 function refreshPlayerLabels() {
@@ -896,6 +981,11 @@ function renderPlayerSettings() {
   const container = document.getElementById("player-colors");
   const editing = document.getElementById("player-settings").classList.contains("editing-nicknames");
   document.getElementById("edit-nicknames").disabled = !playerNames.size;
+  const autofill = document.getElementById("autofill-nicknames");
+  autofill.disabled = autofilling || !playerNames.size || !autofillSource();
+  autofill.title = autofillSource()
+    ? `Fill missing nicknames from players with the same recorded name in the last ${AUTOFILL_RUNS} shared replays.`
+    : "Sign in to autofill nicknames from your shared replays.";
   container.replaceChildren();
   for (const id of orderedPlayerIds()) {
     const index = playerColorAssignments.get(id);
@@ -963,16 +1053,14 @@ function renderPlayerSettings() {
       if (nicknamesSaveToRecord()) {
         reset.disabled = !value;
         if ((shared.nicknames.get(id) || "") === value) return;
-        saveRecordNickname(id, value);
+        saveRecordNicknames(new Map([[id, value]]),
+          value ? "Nickname saved to your shared replay." : "Nickname removed from your shared replay.");
         select.setAttribute("aria-label", `Color for ${playerLabel(id)}`);
         return;
       }
       if (value) savedPlayerNicknames.set(key, value);
       else savedPlayerNicknames.delete(key);
-      let persisted = true;
-      try {
-        localStorage.setItem(NICKNAME_STORAGE, JSON.stringify(Object.fromEntries(savedPlayerNicknames)));
-      } catch { persisted = false; }
+      const persisted = persistLocalNicknames();
       reset.disabled = !value;
       select.setAttribute("aria-label", `Color for ${playerLabel(id)}`);
       const nicknameStatus = document.getElementById("nickname-status");
@@ -1475,18 +1563,21 @@ function renderSharing() {
 }
 
 // Serialized so each putRecord swaps against the CID from the previous save.
-function saveRecordNickname(id, value) {
+function saveRecordNicknames(updates, savedText) {
   const target = shared, status = document.getElementById("nickname-status");
-  if (value) target.nicknames.set(id, value);
-  else target.nicknames.delete(id);
+  for (const [id, value] of updates) {
+    if (value) target.nicknames.set(id, value);
+    else target.nicknames.delete(id);
+  }
   refreshPlayerLabels();
-  status.textContent = "Saving nickname…";
+  status.textContent = updates.size === 1 ? "Saving nickname…" : "Saving nicknames…";
   recordSave = recordSave.then(async () => {
-    const next = withNickname({ ...target.record, players: recordPlayers(target) }, id, value, playerNames.get(id));
+    let next = { ...target.record, players: recordPlayers(target) };
+    for (const [id, value] of updates) next = withNickname(next, id, value, playerNames.get(id));
     const { cid } = await account.putReplay(target.rkey, next, target.cid);
     target.record = next;
     target.cid = cid;
-    if (shared === target) status.textContent = value ? "Nickname saved to your shared replay." : "Nickname removed from your shared replay.";
+    if (shared === target) status.textContent = savedText;
   }).catch(err => {
     target.nicknames = new Map(recordPlayers(target).filter(p => p.nickname).map(p => [p.netId, p.nickname]));
     if (shared !== target) return;

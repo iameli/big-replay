@@ -236,8 +236,8 @@ async function getReplayRecord(pds, did, rkey) {
   return fetchJson(`${pds}/xrpc/com.atproto.repo.getRecord?${params}`);
 }
 
-async function listReplayRecords(pds, did, cursor) {
-  const params = new URLSearchParams({ repo: did, collection: REPLAY_COLLECTION, limit: "50" });
+async function listReplayRecords(pds, did, cursor, limit = 50) {
+  const params = new URLSearchParams({ repo: did, collection: REPLAY_COLLECTION, limit: String(limit) });
   if (cursor) params.set("cursor", cursor);
   return fetchJson(`${pds}/xrpc/com.atproto.repo.listRecords?${params}`);
 }
