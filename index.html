@@ -786,10 +786,16 @@ function applyPlaybackLayout(message = "") {
   const selected = new Set(playbackLayout.selection);
   const displayed = playbackLayout.maximizedPlayer ? new Set([playbackLayout.maximizedPlayer]) : selected;
   mapPanel.hidden = !displayed.has("map");
-  mosaicVideo.setVisibleIndices(
-    Array.from({ length: playbackLayout.playerCount }, (_, index) => index)
-      .filter(index => displayed.has(playerLayoutKey(index))),
-  );
+  const visible = Array.from({ length: playbackLayout.playerCount }, (_, index) => index)
+    .filter(index => displayed.has(playerLayoutKey(index)));
+  mosaicVideo.setVisibleIndices(visible);
+  // The heard player follows the layout: once their tile is hidden, switch to the
+  // upper-left tile (the lowest visible index). A map-only layout keeps the audio.
+  const heard = mosaicVideo.selectedIndex;
+  if (mosaicVideo.audio && heard >= 0 && visible.length && !visible.includes(heard)) {
+    selectedVideoPlayer = mosaicVideo.playerIds[visible[0]] ?? null;
+    mosaicVideo.selectIndex(visible[0]);
+  }
   for (const button of layoutButtons) {
     button.setAttribute("aria-pressed", String(selected.has(button.dataset.layoutKey)));
   }
